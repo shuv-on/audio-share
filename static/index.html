@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Audio Share</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2330;
+    --border: #2a3240;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --accent: #2ea043;
+    --accent-2: #58a6ff;
+    --warn: #d29922;
+    --err: #f85149;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
+    overscroll-behavior: none;
+  }
+  body {
+    display: flex; flex-direction: column;
+    padding: max(12px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+    gap: 12px;
+    user-select: none; -webkit-user-select: none;
+  }
+
+  header {
+    display: flex; align-items: center; gap: 10px;
+    padding: 4px 2px;
+  }
+  .logo {
+    width: 30px; height: 30px; border-radius: 9px; flex: 0 0 auto;
+    background: linear-gradient(135deg, var(--accent-2), #7d3ce0);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .logo svg { width: 17px; height: 17px; }
+  h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  .sub { font-size: 11.5px; color: var(--fg-dim); margin-top: 1px; }
+
+  /* ---- status ---- */
+  .status {
+    display: flex; align-items: center; gap: 9px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 11px 13px;
+  }
+  .dot {
+    width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto;
+    background: var(--fg-dim); transition: background .2s;
+  }
+  .dot.on   { background: var(--accent); box-shadow: 0 0 0 0 rgba(46,160,67,.6); animation: pulse 2s infinite; }
+  .dot.wait { background: var(--warn); }
+  .dot.err  { background: var(--err); }
+  @keyframes pulse {
+    0%   { box-shadow: 0 0 0 0 rgba(46,160,67,.55); }
+    70%  { box-shadow: 0 0 0 7px rgba(46,160,67,0); }
+    100% { box-shadow: 0 0 0 0 rgba(46,160,67,0); }
+  }
+  #statusText { font-size: 13.5px; font-weight: 550; }
+  #statusMeta { font-size: 11px; color: var(--fg-dim); margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* ---- main button ---- */
+  #bigBtn {
+    width: 100%; padding: 17px; border: none; border-radius: var(--radius);
+    font-size: 16.5px; font-weight: 650; color: #fff;
+    background: linear-gradient(135deg, #238636, #2ea043);
+    box-shadow: 0 3px 14px rgba(46,160,67,.22);
+    cursor: pointer; transition: transform .08s, filter .15s;
+  }
+  #bigBtn:active { transform: scale(.975); filter: brightness(1.1); }
+  #bigBtn.stop { background: linear-gradient(135deg, #9e2a25, #f85149); box-shadow: 0 3px 14px rgba(248,81,73,.22); }
+  #bigBtn:disabled { opacity: .5; }
+
+  /* ---- metrics ---- */
+  .grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  }
+  .metric {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 11px 9px; text-align: center;
+  }
+  .metric .v {
+    font-size: 19px; font-weight: 680; font-variant-numeric: tabular-nums;
+    line-height: 1.15; letter-spacing: -.3px;
+  }
+  .metric .k { font-size: 10px; color: var(--fg-dim); margin-top: 3px; text-transform: uppercase; letter-spacing: .6px; }
+  .metric .v.good { color: var(--accent); }
+  .metric .v.warn { color: var(--warn); }
+  .metric .v.err  { color: var(--err); }
+
+  /* ---- sliders ---- */
+  .ctrl {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 12px 13px;
+  }
+  .ctrl .row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 9px; }
+  .ctrl label { font-size: 12.5px; font-weight: 560; color: var(--fg); }
+  .ctrl .val { font-size: 12.5px; color: var(--accent-2); font-weight: 640; font-variant-numeric: tabular-nums; }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 26px; background: transparent; margin: 0; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 5px; background: var(--panel-2); border-radius: 3px; border: 1px solid var(--border);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 21px; height: 21px; border-radius: 50%;
+    background: var(--accent-2); margin-top: -9px;
+    border: 2.5px solid #0d1117; box-shadow: 0 1px 5px rgba(0,0,0,.45);
+  }
+  input[type=range]::-moz-range-track {
+    height: 5px; background: var(--panel-2); border-radius: 3px; border: 1px solid var(--border);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 19px; height: 19px; border-radius: 50%; border: 2.5px solid #0d1117;
+    background: var(--accent-2); box-shadow: 0 1px 5px rgba(0,0,0,.45);
+  }
+
+  .hint { font-size: 11px; color: var(--fg-dim); margin-top: 7px; line-height: 1.45; }
+  .rowbtns { display: flex; gap: 8px; }
+  .btn2 {
+    flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--fg); font-size: 12.5px; font-weight: 560;
+    cursor: pointer;
+  }
+  .btn2:active { background: #232c3b; }
+
+  .log {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 10px 12px; font-size: 11px; color: var(--fg-dim);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    max-height: 96px; overflow-y: auto; line-height: 1.55;
+  }
+  .log div { white-space: pre-wrap; word-break: break-word; }
+  .log .e { color: var(--err); }
+  .log .w { color: var(--warn); }
+  .log .g { color: var(--accent); }
+
+  footer { text-align: center; font-size: 10.5px; color: #5a6270; margin-top: auto; padding-top: 4px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/>
+    </svg>
+  </div>
+  <div>
+    <h1>Audio Share</h1>
+    <div class="sub">Local desktop audio &middot; no internet needed</div>
+  </div>
+</header>
+
+<div class="status">
+  <span class="dot" id="dot"></span>
+  <span id="statusText">Idle</span>
+  <span id="statusMeta"></span>
+</div>
+
+<button id="bigBtn">Start Listening</button>
+
+<div class="grid">
+  <div class="metric"><div class="v" id="mLatency">--</div><div class="k">Latency</div></div>
+  <div class="metric"><div class="v" id="mJitter">--</div><div class="k">Jitter</div></div>
+  <div class="metric"><div class="v" id="mPackets">0</div><div class="k">Packets</div></div>
+</div>
+
+<div class="ctrl">
+  <div class="row">
+    <label for="jitter">Jitter buffer</label>
+    <span class="val" id="jitterVal">120 ms</span>
+  </div>
+  <input type="range" id="jitter" min="50" max="300" step="10" value="120">
+  <div class="hint">Higher values trade latency for stability on flaky Wi-Fi.</div>
+</div>
+
+<div class="ctrl">
+  <div class="row">
+    <label for="volume">Volume</label>
+    <span class="val" id="volumeVal">100%</span>
+  </div>
+  <input type="range" id="volume" min="0" max="150" step="1" value="100">
+</div>
+
+<div class="ctrl">
+  <div class="row"><label>Actions</label></div>
+  <div class="rowbtns">
+    <button class="btn2" id="btnMute">Mute</button>
+    <button class="btn2" id="btnReconnect">Reconnect</button>
+    <button class="btn2" id="btnClearLog">Clear log</button>
+  </div>
+</div>
+
+<div class="log" id="log"></div>
+
+<footer>Audio Share &middot; PCM s16le &middot; streamed over your local network</footer>
+
+<script>
+"use strict";
+/* ==========================================================================
+   Audio Share - mobile client
+   Playback path: WebSocket -> binary frames -> AudioWorklet ring buffer -> speakers
+   The worklet owns a resizable ring buffer and pulls frames out of the
+   websocket feed, so the main thread never blocks on audio.
+   ========================================================================== */
+
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  ws: null,
+  ctx: null,
+  node: null,
+  gain: null,
+  workletReady: false,
+  audioInitPromise: null,
+  running: false,
+  muted: false,
+  volume: 1.0,
+  jitterMs: 120,
+  sampleRate: 48000,
+  channels: 2,
+  chunkMs: 20,
+  packets: 0,
+  bytes: 0,
+  drops: 0,
+  lastSeq: -1,
+  lastArrival: 0,
+  latencies: [],
+  jitters: [],
+  logCount: 0,
+  pingTimer: null,
+  statsTimer: null,
+  reconnectTimer: null,
+  wantRunning: false,
+};
+
+/* ---------------------------------------------------------------- logging */
+function log(msg, cls) {
+  const el = $("log");
+  const div = document.createElement("div");
+  if (cls) div.className = cls;
+  const t = new Date();
+  const ts = String(t.getHours()).padStart(2, "0") + ":" +
+             String(t.getMinutes()).padStart(2, "0") + ":" +
+             String(t.getSeconds()).padStart(2, "0");
+  div.textContent = "[" + ts + "] " + msg;
+  el.appendChild(div);
+  state.logCount++;
+  while (el.children.length > 80) el.removeChild(el.firstChild);
+  el.scrollTop = el.scrollHeight;
+}
+
+function setStatus(text, kind, meta) {
+  $("statusText").textContent = text;
+  $("dot").className = "dot" + (kind ? " " + kind : "");
+  if (meta !== undefined) $("statusMeta").textContent = meta;
+}
+
+/* ------------------------------------------------------- worklet source */
+const WORKLET_SRC = `
+class AudioStreamProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.ring = new Float32Array(1 << 18); // 256k floats
+    this.rw = 0;      // write index
+    this.rd = 0;      // read index
+    this.target = 48000 * 0.12; // target buffered samples, updated by main thread
+    this.channels = 2;
+    this.dropped = 0;
+    this.underruns = 0;
+    this.silent = 0;
+    this.port.onmessage = (e) => {
+      const d = e.data;
+      if (d.type === "data") this.push(d.data);
+      if (d.type === "target") this.target = d.value;
+      if (d.type === "channels") this.channels = d.value;
+      if (d.type === "flush") { this.rd = this.rw; this.dropped = 0; this.underruns = 0; }
+      if (d.type === "stats") {
+        this.port.postMessage({
+          buffered: this.available(),
+          dropped: this.dropped,
+          underruns: this.underruns,
+        });
+      }
+    };
+  }
+
+  available() {
+    return (this.rw - this.rd + this.ring.length) % this.ring.length;
+  }
+
+  push(f32) {
+    const n = f32.length;
+    for (let i = 0; i < n; i++) {
+      this.ring[this.rw] = f32[i];
+      this.rw = (this.rw + 1) % this.ring.length;
+    }
+    // Hard safety net: never let the ring wrap onto itself. The jitter
+    // buffer normally trims this in process(), but a burst of frames
+    // between audio callbacks could otherwise overrun it.
+    let avail = this.available();
+    const limit = this.ring.length - 8192;
+    while (avail > limit) {
+      this.rd = (this.rd + this.channels) % this.ring.length;
+      this.dropped++;
+      avail -= this.channels;
+    }
+  }
+
+  process(inputs, outputs) {
+    const out = outputs[0];
+    const frames = out[0] ? out[0].length : 128;
+    const avail = this.available();
+    const samplesPerFrame = this.channels;
+
+    if (avail < samplesPerFrame) {
+      // Underrun -> emit silence, count it.
+      for (let c = 0; c < out.length; c++) out[c].fill(0);
+      this.underruns++;
+      this.silent += frames;
+      return true;
+    }
+
+    // Jitter buffer: if we have accumulated more than the target depth, drop
+    // the excess from the front. This pins the end-to-end latency to the
+    // target instead of letting it creep upwards, and absorbs network
+    // bursts when the target is set generously.
+    if (avail > this.target + this.channels * frames) {
+      const excess = avail - this.target;
+      const skip = Math.floor(excess / this.channels) * this.channels;
+      this.rd = (this.rd + skip) % this.ring.length;
+      this.dropped += skip / this.channels;
+    }
+
+    for (let i = 0; i < frames; i++) {
+      for (let c = 0; c < out.length; c++) {
+        if (c < this.channels) {
+          out[c][i] = this.ring[(this.rd + c) % this.ring.length];
+        } else {
+          out[c][i] = this.ring[(this.rd) % this.ring.length];
+        }
+      }
+      this.rd = (this.rd + this.channels) % this.ring.length;
+    }
+    return true;
+  }
+}
+registerProcessor("audio-stream-processor", AudioStreamProcessor);
+`;
+
+function makeWorkletBlob() {
+  return URL.createObjectURL(new Blob([WORKLET_SRC], { type: "application/javascript" }));
+}
+
+/* ------------------------------------------------------------- websocket */
+function wsUrl() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  return proto + "//" + location.host + "/ws/audio";
+}
+
+function connect() {
+  if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) return;
+  cleanupSocket();
+  state.wantRunning = true;
+
+  setStatus("Connecting...", "wait");
+  log("connecting to " + wsUrl());
+
+  let ws;
+  try {
+    ws = new WebSocket(wsUrl());
+  } catch (e) {
+    log("socket error: " + e.message, "e");
+    scheduleReconnect();
+    return;
+  }
+  ws.binaryType = "arraybuffer";
+  state.ws = ws;
+
+  ws.onopen = async () => {
+    log("websocket open", "g");
+    setStatus("Connected", "on", "starting audio...");
+    try {
+      await ensureAudio();
+    } catch (e) {
+      log("audio init failed: " + e.message, "e");
+    }
+    startPing();
+    startStats();
+  };
+
+  ws.onmessage = async (evt) => {
+    if (typeof evt.data === "string") {
+      try {
+        const m = JSON.parse(evt.data);
+        if (m.type === "hello") {
+          state.sampleRate = m.sample_rate || 48000;
+          state.channels = m.channels || 2;
+          state.chunkMs = m.chunk_ms || 20;
+          log("stream: s16le " + state.sampleRate + "Hz " + state.channels +
+              "ch, " + state.chunkMs + "ms frames", "g");
+          await ensureAudio();
+        }
+      } catch (e) {
+        log("control frame error: " + e.message, "w");
+      }
+      return;
+    }
+    try {
+      handleBinary(evt.data);
+    } catch (e) {
+      // A single malformed frame must not tear down the stream.
+      state.frameErrors = (state.frameErrors || 0) + 1;
+      if (state.frameErrors <= 3) log("frame error: " + e.message, "w");
+    }
+  };
+
+  ws.onclose = (evt) => {
+    log("websocket closed (code " + evt.code + ")", "w");
+    state.wantRunning = false;
+    stopPing();
+    stopStats();
+    if (state.running) {
+      setStatus("Disconnected", "err");
+      $("bigBtn").textContent = "Start Listening";
+      $("bigBtn").classList.remove("stop");
+      state.running = false;
+    }
+  };
+
+  ws.onerror = () => {
+    log("websocket error", "e");
+    setStatus("Connection error", "err");
+  };
+}
+
+function cleanupSocket() {
+  if (state.ws) {
+    state.ws.onopen = state.ws.onmessage = state.ws.onclose = state.ws.onerror = null;
+    try { state.ws.close(); } catch (e) { /* ignore */ }
+    state.ws = null;
+  }
+}
+
+/* ------------------------------------------------------- binary handling */
+// Wire frame: [magic:1][seq:4 BE][timestamp_ms:8 float64 BE][pad:1][pcm...]
+// Header is 14 bytes (server: struct "!BIdB"), so the PCM payload starts on an
+// even byte offset and can be viewed as an Int16Array without copying.
+// Field offsets: magic=0  seq=1  timestamp=5  pad=13  payload=14
+const MAGIC = 0xA5;
+const HEADER_BYTES = 14;
+
+function handleBinary(buf) {
+  if (buf.byteLength < HEADER_BYTES) return;
+  const view = new DataView(buf);
+  if (view.getUint8(0) !== MAGIC) return;
+
+  const seq = view.getUint32(1, false);
+  const tsMs = view.getFloat64(5, false);
+  const pcmBytes = new Int16Array(buf, HEADER_BYTES);
+
+  // The server stamps frames with epoch milliseconds, so Date.now() is the
+  // matching clock (performance.now() counts from page load and cannot be
+  // compared against it).
+  const now = Date.now();
+
+  // Jitter: deviation of the actual arrival interval from the nominal
+  // frame period. Sequence gaps alone would always read 1, so we time the
+  // arrivals instead.
+  if (state.lastArrival) {
+    const interval = now - state.lastArrival;
+    if (interval > 0 && interval < 1000) {
+      state.jitters.push(interval);
+      if (state.jitters.length > 60) state.jitters.shift();
+    }
+  }
+  state.lastArrival = now;
+  state.lastSeq = seq;
+
+  // One-way latency: how long the frame took to reach us since capture.
+  const latencyMs = now - tsMs;
+  if (latencyMs > 0 && latencyMs < 10000) {
+    state.latencies.push(latencyMs);
+    if (state.latencies.length > 60) state.latencies.shift();
+  }
+
+  state.packets++;
+  state.bytes += buf.byteLength;
+
+  if (state.workletReady && state.node) {
+    // Convert s16le -> float32 and hand to the ring buffer.
+    const n = pcmBytes.length;
+    const f32 = new Float32Array(n);
+    for (let i = 0; i < n; i++) f32[i] = pcmBytes[i] / 32768.0;
+    state.node.port.postMessage({ type: "data", data: f32 }, [f32.buffer]);
+  }
+}
+
+/* ---------------------------------------------------------- audio engine */
+async function ensureAudio() {
+  if (state.ctx && state.workletReady) {
+    if (state.ctx.state === "suspended") await state.ctx.resume();
+    return;
+  }
+  // The socket can call this from both onopen and the hello handler, so
+  // memoise the promise: concurrent callers must share one initialisation
+  // instead of racing to register the worklet twice.
+  if (state.audioInitPromise) {
+    await state.audioInitPromise;
+    return;
+  }
+
+  state.audioInitPromise = (async () => {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw new Error("Web Audio API not supported in this browser");
+
+    state.ctx = new AC({ sampleRate: state.sampleRate, latencyHint: "interactive" });
+    if (state.ctx.state === "suspended") await state.ctx.resume();
+
+    const blobUrl = makeWorkletBlob();
+    try {
+      await state.ctx.audioWorklet.addModule(blobUrl);
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
+
+    state.node = new AudioWorkletNode(state.ctx, "audio-stream-processor", {
+      numberOfInputs: 0,
+      numberOfOutputs: 1,
+      outputChannelCount: [state.channels],
+    });
+
+    state.gain = state.ctx.createGain();
+    state.gain.gain.value = state.muted ? 0 : state.volume;
+
+    state.node.connect(state.gain);
+    state.gain.connect(state.ctx.destination);
+
+    state.node.port.onmessage = (e) => {
+      const d = e.data;
+      if (d.type === "stats") {
+        state.bufferedSamples = d.buffered;
+        state.dropped = d.dropped;
+        state.underruns = d.underruns;
+      }
+    };
+
+    state.node.port.postMessage({ type: "channels", value: state.channels });
+    state.node.port.postMessage({ type: "target", value: Math.round(state.sampleRate * state.jitterMs / 1000) });
+
+    state.workletReady = true;
+    log("audio engine ready (" + state.ctx.sampleRate + "Hz)", "g");
+  })();
+
+  try {
+    await state.audioInitPromise;
+  } catch (e) {
+    state.audioInitPromise = null; // allow a later retry
+    throw e;
+  }
+}
+
+/* -------------------------------------------------------------- ping/lat */
+function startPing() {
+  stopPing();
+  state.pingTimer = setInterval(() => {
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+      state.ws.send(JSON.stringify({ type: "ping", client_time: Date.now() }));
+    }
+  }, 3000);
+}
+function stopPing() { if (state.pingTimer) { clearInterval(state.pingTimer); state.pingTimer = null; } }
+
+function startStats() {
+  stopStats();
+  state.statsTimer = setInterval(() => {
+    if (state.node) state.node.port.postMessage({ type: "stats" });
+    updateMetrics();
+  }, 500);
+}
+function stopStats() { if (state.statsTimer) { clearInterval(state.statsTimer); state.statsTimer = null; } }
+
+function avg(arr) {
+  if (!arr.length) return null;
+  let s = 0;
+  for (const v of arr) s += v;
+  return s / arr.length;
+}
+
+function updateMetrics() {
+  const lat = avg(state.latencies);
+  const jit = avg(state.jitters);
+
+  const latEl = $("mLatency");
+  if (lat === null) {
+    latEl.textContent = "--"; latEl.className = "v";
+  } else {
+    latEl.textContent = Math.round(lat) + "ms";
+    latEl.className = "v " + (lat < 150 ? "good" : lat < 400 ? "warn" : "err");
+  }
+
+  const jitEl = $("mJitter");
+  if (jit === null) {
+    jitEl.textContent = "--"; jitEl.className = "v";
+  } else {
+    // Mean absolute deviation of the arrival interval from the nominal frame
+    // period - i.e. how much the timing wobbles, in ms.
+    const ideal = state.chunkMs;
+    let dev = 0;
+    for (const v of state.jitters) dev += Math.abs(v - ideal);
+    dev /= state.jitters.length;
+    jitEl.textContent = dev.toFixed(1) + "ms";
+    jitEl.className = "v " + (dev < 4 ? "good" : dev < 15 ? "warn" : "err");
+  }
+
+  $("mPackets").textContent = state.packets;
+
+  if (state.running) {
+    const bits = [];
+    if (state.bufferedSamples) {
+      bits.push("buf " + Math.round(state.bufferedSamples / state.sampleRate * 1000) + "ms");
+    }
+    if (state.underruns) bits.push("under " + state.underruns);
+    if (state.dropped) bits.push("drop " + state.dropped);
+    setStatus("Streaming", "on", bits.join(" · ") || "live");
+  }
+}
+
+/* ------------------------------------------------------------- reconnect */
+function scheduleReconnect() {
+  if (!state.wantRunning) return;
+  if (state.reconnectTimer) return;
+  state.reconnectTimer = setTimeout(() => {
+    state.reconnectTimer = null;
+    if (state.wantRunning) {
+      log("reconnecting...", "w");
+      connect();
+    }
+  }, 2000);
+}
+
+/* ---------------------------------------------------------------- controls */
+function startStop() {
+  if (state.running) {
+    state.wantRunning = false;
+    cleanupSocket();
+    stopPing();
+    stopStats();
+    state.running = false;
+    $("bigBtn").textContent = "Start Listening";
+    $("bigBtn").classList.remove("stop");
+    setStatus("Stopped", "");
+    $("statusMeta").textContent = "";
+    log("stopped");
+  } else {
+    state.running = true;
+    $("bigBtn").textContent = "Stop";
+    $("bigBtn").classList.add("stop");
+    setStatus("Connecting...", "wait");
+    connect();
+  }
+}
+
+$("bigBtn").addEventListener("click", startStop);
+
+$("jitter").addEventListener("input", (e) => {
+  state.jitterMs = parseInt(e.target.value, 10);
+  $("jitterVal").textContent = state.jitterMs + " ms";
+  if (state.node) {
+    state.node.port.postMessage({
+      type: "target",
+      value: Math.round(state.sampleRate * state.jitterMs / 1000),
+    });
+  }
+});
+
+$("volume").addEventListener("input", (e) => {
+  state.volume = parseInt(e.target.value, 10) / 100;
+  $("volumeVal").textContent = e.target.value + "%";
+  if (state.gain && !state.muted) {
+    state.gain.gain.setTargetAtTime(state.volume, state.ctx.currentTime, 0.02);
+  }
+});
+
+$("btnMute").addEventListener("click", () => {
+  state.muted = !state.muted;
+  if (state.gain) {
+    state.gain.gain.setTargetAtTime(state.muted ? 0 : state.volume, state.ctx.currentTime, 0.02);
+  }
+  $("btnMute").textContent = state.muted ? "Unmute" : "Mute";
+  log(state.muted ? "muted" : "unmuted");
+});
+
+$("btnReconnect").addEventListener("click", () => {
+  log("manual reconnect");
+  cleanupSocket();
+  state.wantRunning = true;
+  connect();
+});
+
+$("btnClearLog").addEventListener("click", () => {
+  $("log").innerHTML = "";
+  state.logCount = 0;
+});
+
+// Keep the screen awake and the socket alive on mobile.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.wantRunning) {
+    if (!state.ws || state.ws.readyState === WebSocket.CLOSED) connect();
+  }
+});
+window.addEventListener("beforeunload", () => { state.wantRunning = false; cleanupSocket(); });
+
+// iOS requires a user gesture; wire up the first touch to resume the context.
+document.addEventListener("touchend", function onFirstTouch() {
+  if (state.ctx && state.ctx.state === "suspended") state.ctx.resume();
+  document.removeEventListener("touchend", onFirstTouch);
+}, { passive: true });
+
+setStatus("Idle", "");
+log("ready - tap Start Listening");
+</script>
+</body>
+</html>

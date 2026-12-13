@@ -1,0 +1,9 @@
+# Python virtualenv created by run.sh
+.venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Local logs
+*.log
